@@ -23,10 +23,10 @@ The updater works. The presentation is the silly part.
   checks Windows Update, then shows a toast with the result.
 - **Install Updates** starts the installation, shows a completion GIF when
   it is done, and tells you whether Windows needs a restart.
-- Both actions run elevated through Task Scheduler after one-time setup, so
-  a Stream Deck press does not leave a PowerShell window flashing on screen.
-- Every run writes a plain-text log next to the scripts, which is useful when
-  the comedy has ended and you need to know what actually happened.
+- The update work runs through two scheduled tasks after one-time setup, so a
+  press needs no UAC prompt and leaves no PowerShell window on screen.
+- Every run writes a plain-text log, which is useful when the comedy has ended
+  and you need to know what actually happened.
 
 ## Screens and sounds, minus the drama
 
@@ -39,39 +39,48 @@ No reboot is forced: installation uses `-AutoReboot:$false`.
 
 ## Repository guide
 
-- `scripts/Check-WindowsUpdates.ps1` — checks for updates, logs the result, shows a toast
-- `scripts/Install-WindowsUpdates.ps1` — installs all available updates, logs the result, shows a toast
-- `scripts/Show-GifPopup.ps1` — displays a compact animated GIF popup in the lower-left corner; it fades in and out after three loops
+- `scripts/Setup-ScheduledTasks.ps1` — one-time setup: installs everything into Program Files and registers the two tasks
+- `scripts/Check-WindowsUpdates.ps1` / `scripts/Install-WindowsUpdates.ps1` — the update work, run by the tasks as SYSTEM
+- `scripts/Start-UpdateButton.ps1` — what a button press runs, with your normal rights: starts a task, then shows the result
+- `scripts/Show-GifPopup.ps1` — displays a compact animated GIF popup on the left of the screen; it fades in and out after three loops
 - `gif/` — GIFs displayed by the update scripts (swap these for your own if needed)
-- `scripts/Setup-ScheduledTasks.ps1` — one-time setup, registers the two scheduled tasks
 - `streamdeck/Run-CheckUpdates.bat` / `streamdeck/Run-InstallUpdates.bat` — what the Stream Deck buttons launch
-- `streamdeck/Setup-Elevated.bat` — right-click > Run as administrator to run the setup script once
+- `streamdeck/Setup-Elevated.bat` — right-click > Run as administrator to run the setup script
 
 ## Setup
 
-1. Clone or copy this repo somewhere on the Windows machine that will run it,
-   for example `C:\StreamDeckScripts`. Keep `scripts` and `gif` together.
+1. Clone or copy this repo somewhere on the Windows machine that will run it.
+   Keep the folders together.
 
-2. Open `scripts/Setup-ScheduledTasks.ps1` and check the `$scriptFolder`
-   path at the top matches the `scripts` folder, e.g.
-   `C:\StreamDeckScripts\scripts`. Update it if not.
+2. Right-click `streamdeck/Setup-Elevated.bat`, choose **Run as
+   administrator**, and approve UAC. This copies the scripts, GIFs and two
+   PowerShell modules to `C:\Program Files\StreamDeckWindowsUpdates`, and
+   registers `StreamDeck-CheckUpdates` and `StreamDeck-InstallUpdates` in Task
+   Scheduler.
 
-3. Right-click `streamdeck/Setup-Elevated.bat`, choose **Run as
-   administrator**, and approve UAC if prompted. This
-   registers `StreamDeck-CheckUpdates` and `StreamDeck-InstallUpdates`
-   in Task Scheduler, both set to run with highest privileges and a
-   hidden window. You only need to do this once.
-
-4. Install the toast notification module once in an elevated PowerShell
-   prompt: `Install-Module BurntToast`. The scripts also attempt this on
-   their first run.
-
-5. In the Stream Deck app, add a **System: Open** action to a button
+3. In the Stream Deck app, add a **System: Open** action to a button
    and point it at `streamdeck/Run-CheckUpdates.bat`. Add a second
    button pointing at `streamdeck/Run-InstallUpdates.bat`.
 
-6. Press each button once to test. The first run may take longer
-   since it installs the PSWindowsUpdate and BurntToast modules.
+4. Press each button once to test.
+
+### Upgrading from a version before 24 December 2026
+
+Earlier versions ran with administrator rights from a folder in your user
+account, so any program running as you could edit the scripts and gain those
+rights. Get the new version and run step 2 again: it replaces the old tasks.
+Then delete the old scripts folder (by default
+`C:\Users\<you>\StreamDeckScripts`) and check your buttons point at the `.bat`
+files from this version.
+
+## How it stays safe
+
+- Everything that runs with full rights lives in Program Files, where only an
+  administrator can change it.
+- The tasks run as SYSTEM, so they ignore settings from your user account.
+- Signed-in users can start the two tasks, but can't edit or delete them.
+- Popups and notifications run with your normal rights.
+- The two modules are installed at fixed versions, not whatever is newest.
 
 ## Requirements and notes
 
@@ -79,11 +88,10 @@ No reboot is forced: installation uses `-AutoReboot:$false`.
   updates won't happen automatically — the install toast tells you if
   one is needed.
 - Requires Windows PowerShell (not PowerShell 7), a Stream Deck, and admin
-  rights for the one-time setup/module installation.
+  rights for the one-time setup.
 - The scripts use the `PSWindowsUpdate` and `BurntToast` PowerShell modules.
-- If toast notifications don't appear, check that BurntToast installed
-  correctly (`Get-Module -ListAvailable BurntToast`) — the log files
-  still record every run either way.
+- Logs are in `C:\Program Files\StreamDeckWindowsUpdates\logs`. They record
+  every run, even if a toast doesn't appear.
 - If Stream Deck's Open action does not accept `.bat` files directly, use the
   System: App action and point it at the same file.
 - This is a personal automation script, not a substitute for your
@@ -97,6 +105,7 @@ Replace the files in `gif/` while keeping the existing filenames:
 - `clapping.gif` for the installation-complete popup
 
 You can also change the toast copy and GIF timing in the PowerShell scripts.
+Run `Setup-Elevated.bat` as administrator again after any change.
 The actual update behaviour is in `Check-WindowsUpdates.ps1` and
 `Install-WindowsUpdates.ps1`; the Stream Deck batch files only trigger the
 scheduled tasks.
